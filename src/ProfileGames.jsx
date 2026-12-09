@@ -1,0 +1,44 @@
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { motion, useReducedMotion } from 'motion/react'
+import { Bomb, Flag, Grid3X3, RotateCcw, Sparkles, Trophy } from 'lucide-react'
+import { MINE_COUNT, newMines, revealMine, flagMine, newTicTacToe, playTicTacToe, newSudoku, enterSudoku, sudokuConflicts } from './profileGameRules.js'
+import { chooseTicTacToeBotMove } from './profileGameBots.js'
+
+const Chess=lazy(()=>import('./ChessGame.jsx'))
+const Ludo=lazy(()=>import('./LudoGame.jsx'))
+const tabs=[['mines','Minesweeper','💣'],['tic','Tic-Tac-Toe','✕○'],['sudoku','Sudoku','▦'],['chess','Catur','♞'],['ludo','Ludo','🎲']]
+function GameBar({title,detail,onReset,children}){return <div className="mini-game-bar"><div><span className="eyebrow">{title}</span><strong>{detail}</strong></div><div className="mini-game-bar-actions">{children}<button onClick={onReset} className="mini-game-reset"><RotateCcw size={15}/> Ulang</button></div></div>}
+function ModePicker({mode,onChange}){return <div className="profile-mode-picker" role="group" aria-label="Mode permainan"><button className={mode==='bot'?'active':''} aria-pressed={mode==='bot'} onClick={()=>onChange('bot')}>Lawan Bot</button><button className={mode==='multi'?'active':''} aria-pressed={mode==='multi'} onClick={()=>onChange('multi')}>Multiplayer Lokal</button></div>}
+
+function Minesweeper(){
+  const [game,setGame]=useState(newMines),[flagMode,setFlagMode]=useState(false)
+  const activate=(index,flag=false)=>setGame(current=>flag||flagMode?flagMine(current,index):revealMine(current,index))
+  return <div className="mini-game-play"><GameBar title="MINESWEEPER" detail={game.status==='won'?'Semua petak aman ditemukan!':game.status==='lost'?'Ranjau meledak. Coba lagi!':`${MINE_COUNT-game.flags} ranjau tersisa`} onReset={()=>{setGame(newMines());setFlagMode(false)}}><button className={flagMode?'mini-flag active':'mini-flag'} aria-pressed={flagMode} onClick={()=>setFlagMode(v=>!v)}><Flag size={15}/> Mode bendera</button></GameBar><p className="mini-help">Buka semua petak aman. Klik kanan untuk menandai ranjau, atau aktifkan mode bendera di layar sentuh. Klik pertama selalu aman.</p><div className="mines-grid" role="grid" aria-label="Papan Minesweeper 9 kali 9">{game.cells.map((cell,index)=><button key={index} role="gridcell" className={`mine-cell ${cell.open?'open':''} ${cell.mine&&cell.open?'exploded':''} ${cell.flag?'flagged':''}`} onClick={()=>activate(index)} onContextMenu={e=>{e.preventDefault();activate(index,true)}} disabled={game.status!=='playing'} aria-label={`Baris ${Math.floor(index/9)+1}, kolom ${index%9+1}: ${cell.flag?'bendera':cell.open?cell.mine?'ranjau':cell.count?`${cell.count} ranjau di sekitar`:'kosong':'tertutup'}`}>{cell.flag?'⚑':cell.open?(cell.mine?<Bomb size={16}/>:cell.count||''):''}</button>)}</div>{game.status==='won'&&<div className="mini-celebrate"><Trophy size={18}/> Hebat! Semua petak aman terbuka.</div>}</div>
+}
+
+function TicTacToe({active}){
+  const [game,setGame]=useState(newTicTacToe),[mode,setMode]=useState('bot')
+  useEffect(()=>{if(!active||mode!=='bot'||game.turn!=='O'||game.winner||game.draw)return;const timer=window.setTimeout(()=>{const move=chooseTicTacToeBotMove(game);if(move!==null)setGame(current=>playTicTacToe(current,move))},350);return()=>window.clearTimeout(timer)},[active,mode,game])
+  const changeMode=next=>{if(next===mode)return;setMode(next);setGame(newTicTacToe())}
+  const detail=game.winner?mode==='bot'?(game.winner==='X'?'Anda menang!':'Bot menang!'):`${game.winner} menang!`:game.draw?'Seri!':mode==='bot'?(game.turn==='X'?'Giliran Anda (X)':'Bot berpikir...'):`Giliran ${game.turn}`
+  return <div className="mini-game-play"><ModePicker mode={mode} onChange={changeMode}/><GameBar title="TIC-TAC-TOE" detail={detail} onReset={()=>setGame(newTicTacToe())}/><p className="mini-help">{mode==='bot'?'Anda bermain sebagai X. Bot lokal memilih langkah terbaik sebagai O.':'Dua pemain bergantian sebagai X dan O pada perangkat yang sama.'} Susun tiga simbol dalam satu garis untuk menang.</p><div className="tic-grid" role="grid" aria-label="Papan Tic-Tac-Toe">{game.cells.map((value,index)=><button key={index} role="gridcell" className={value==='X'?'tic-x':value==='O'?'tic-o':''} onClick={()=>setGame(g=>mode==='bot'&&g.turn==='O'?g:playTicTacToe(g,index))} disabled={Boolean(value||game.winner||game.draw||mode==='bot'&&game.turn==='O')} aria-label={`Petak ${index+1}${value?`, ${value}`:''}`}>{value}</button>)}</div>{(game.winner||game.draw)&&<div className="mini-celebrate"><Trophy size={18}/>{detail}</div>}</div>
+}
+
+function Sudoku(){
+  const [game,setGame]=useState(newSudoku)
+  const select=index=>setGame(g=>({...g,selected:index}))
+  const enter=value=>setGame(g=>enterSudoku(g,g.selected,value))
+  const onKeyDown=e=>{
+    if(/^[1-9]$/.test(e.key)){e.preventDefault();enter(Number(e.key))}
+    else if(['Backspace','Delete','0'].includes(e.key)){e.preventDefault();enter(0)}
+    else if(e.key.startsWith('Arrow')){e.preventDefault();setGame(g=>{const index=g.selected??0,row=Math.floor(index/9),col=index%9;return {...g,selected:e.key==='ArrowUp'?((row+8)%9)*9+col:e.key==='ArrowDown'?((row+1)%9)*9+col:e.key==='ArrowLeft'?row*9+(col+8)%9:row*9+(col+1)%9}})}
+  }
+  return <div className="mini-game-play"><GameBar title="SUDOKU" detail={game.won?'Teka-teki selesai!':`${game.board.filter(Boolean).length}/81 petak · ${game.mistakes} salah`} onReset={()=>setGame(newSudoku())}><button className={game.notes?'mini-flag active':'mini-flag'} aria-pressed={game.notes} onClick={()=>setGame(g=>({...g,notes:!g.notes}))}>Catatan {game.notes?'aktif':'mati'}</button></GameBar><p className="mini-help">Isi angka 1–9 satu kali pada setiap baris, kolom, dan kotak 3×3. Pilih petak lalu angka; tombol keyboard juga tersedia.</p><div className="sudoku-grid" role="grid" aria-label="Papan Sudoku" onKeyDown={onKeyDown}>{game.board.map((value,index)=>{const selected=game.selected===index,wrong=value&&value!==game.solution[index],same=game.selected!==null&&value&&value===game.board[game.selected],peer=game.selected!==null&&(Math.floor(index/9)===Math.floor(game.selected/9)||index%9===game.selected%9||Math.floor(index/27)===Math.floor(game.selected/27)&&Math.floor(index%9/3)===Math.floor(game.selected%9/3));return <button key={index} role="gridcell" onClick={()=>select(index)} className={`${selected?'selected':''} ${game.puzzle[index]?'given':''} ${wrong?'wrong':''} ${same?'same':''} ${peer?'peer':''} ${sudokuConflicts(game.board,index,value)?'conflict':''}`} aria-label={`Baris ${Math.floor(index/9)+1} kolom ${index%9+1}: ${value||'kosong'}${game.puzzle[index]?', angka tetap':''}`} aria-selected={selected}>{value||<span className="sudoku-notes">{game.marks[index].join(' ')}</span>}</button>})}</div><div className="sudoku-keypad">{Array.from({length:9},(_,i)=><button key={i} onClick={()=>enter(i+1)} disabled={game.selected===null||game.won}>{i+1}</button>)}<button className="sudoku-erase" onClick={()=>enter(0)} disabled={game.selected===null||game.won}>Hapus</button></div>{game.won&&<div className="mini-celebrate"><Trophy size={18}/> Sudoku selesai. Kerja bagus!</div>}</div>
+}
+
+
+export default function ProfileGames({initialGame='mines', arcade=false}){
+  const [active,setActive]=useState(initialGame),[visited,setVisited]=useState([initialGame]),reduceMotion=useReducedMotion()
+  const chooseTab=id=>{setActive(id);setVisited(current=>current.includes(id)?current:[...current,id])}
+  return <section className="panel profile-games"><div className="profile-games-title"><div><span className="eyebrow"><Sparkles size={13}/> {arcade?'SAWIT ARCADE':'ARKADIA PROFIL'}</span><h2>{arcade?'Pilih permainan dan mulai bersantai':'Jeda sejenak, main sebentar'}<span className="gold-dot">.</span></h2><p>Lima permainan klasik di ruang pribadi Anda. Catur, Tic-Tac-Toe, dan Ludo memiliki mode bot atau multiplayer lokal.</p></div><Grid3X3 size={29}/></div><div className="profile-game-tabs" role="tablist" aria-label="Pilih permainan">{tabs.map(([id,label,icon])=><button key={id} role="tab" id={`tab-${id}`} aria-controls={`panel-${id}`} aria-selected={active===id} className={active===id?'active':''} onClick={()=>chooseTab(id)}><span aria-hidden="true">{icon}</span>{label}</button>)}</div><motion.div initial={reduceMotion?false:{opacity:0,y:10}} animate={{opacity:1,y:0}} transition={{duration:.24}} className="profile-game-stage">{tabs.map(([id])=><div key={id} id={`panel-${id}`} role="tabpanel" aria-labelledby={`tab-${id}`} hidden={active!==id}>{visited.includes(id)&&(id==='mines'?<Minesweeper/>:id==='tic'?<TicTacToe active={active===id}/>:id==='sudoku'?<Sudoku/>:id==='ludo'?<Suspense fallback={<p className="mini-help">Menyiapkan Ludo...</p>}><Ludo/></Suspense>:<Suspense fallback={<p className="mini-help">Menyiapkan buku catur...</p>}><Chess active={active===id}/></Suspense>)}</div>)}</motion.div></section>
+}

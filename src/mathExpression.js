@@ -1,0 +1,20 @@
+const functions={sin:Math.sin,cos:Math.cos,tan:Math.tan,exp:Math.exp,ln:Math.log,log:Math.log10,sqrt:Math.sqrt,abs:Math.abs}
+export function parseExpression(input){
+ const source=String(input).trim().toLowerCase().replaceAll('π','pi').replaceAll('×','*').replaceAll('÷','/')
+ if(!source||source.length>120)throw Error('Tulis fungsi hingga 120 karakter.')
+ const tokens=[];let pos=0;const regex=/\s*(?:([0-9]*\.?[0-9]+(?:e[+-]?[0-9]+)?)|([a-z]+)|([()+\-*/^]))/y
+ while(pos<source.length){regex.lastIndex=pos;const match=regex.exec(source);if(!match)throw Error(`Simbol tidak didukung pada posisi ${pos+1}.`);tokens.push(match[1]?{type:'number',value:Number(match[1])}:match[2]?{type:'name',value:match[2]}:{type:match[3],value:match[3]});pos=regex.lastIndex}
+ let index=0;const peek=()=>tokens[index];const consume=type=>{if(peek()?.type!==type)throw Error(`Diharapkan “${type}”.`);return tokens[index++]}
+ function primary(){const token=peek();if(!token)throw Error('Ekspresi belum lengkap.');if(token.type==='number'){index++;return ()=>token.value}if(token.type==='name'){index++;if(token.value==='x')return x=>x;if(token.value==='pi')return()=>Math.PI;if(token.value==='e')return()=>Math.E;const fn=functions[token.value];if(!fn)throw Error(`Fungsi “${token.value}” tidak dikenal.`);consume('(');const inner=expression();consume(')');return x=>fn(inner(x))}if(token.type==='('){index++;const inner=expression();consume(')');return inner}throw Error(`Simbol “${token.value}” tidak dapat memulai ekspresi.`)}
+ function power(){let base=primary();if(peek()?.type==='^'){index++;const exponent=unary();const old=base;base=x=>Math.pow(old(x),exponent(x))}return base}
+ function unary(){if(peek()?.type==='+'){index++;return unary()}if(peek()?.type==='-'){index++;const part=unary();return x=>-part(x)}return power()}
+ function term(){let left=unary();while(peek()?.type==='*'||peek()?.type==='/'){const op=tokens[index++].type,right=unary(),old=left;left=op==='*'?x=>old(x)*right(x):x=>old(x)/right(x)}return left}
+ function expression(){let left=term();while(peek()?.type==='+'||peek()?.type==='-'){const op=tokens[index++].type,right=term(),old=left;left=op==='+'?x=>old(x)+right(x):x=>old(x)-right(x)}return left}
+ const result=expression();if(index!==tokens.length)throw Error('Periksa kembali tanda kurung dan operator.');return result
+}
+export function numericalDerivative(fn,x,h=1e-4){return (fn(x+h)-fn(x-h))/(2*h)}
+export function trapezoid(fn,a,b,n=100){if(!Number.isInteger(n)||n<1)throw Error('Jumlah partisi harus bilangan bulat positif.');const h=(b-a)/n;let sum=(fn(a)+fn(b))/2;for(let i=1;i<n;i++)sum+=fn(a+i*h);return sum*h}
+export function parsePoints(raw){const rows=String(raw).trim().split(/\r?\n/).filter(Boolean);if(rows.length>201)throw Error('Maksimum 200 titik data.');const points=[];for(let i=0;i<rows.length;i++){const row=rows[i].split(/[;,\t]/).map(v=>v.trim());if(i===0&&row.some(v=>/[a-z]/i.test(v)))continue;if(row.length<2||row[0]===''||row[1]==='')throw Error(`Baris ${i+1} memerlukan nilai x dan y.`);const x=Number(row[0]),y=Number(row[1]);if(!Number.isFinite(x)||!Number.isFinite(y))throw Error(`Baris ${i+1} memuat angka tidak valid.`);points.push({x,y})}if(!points.length)throw Error('Masukkan sedikitnya satu titik.');return points}
+export function linearRegression(points){if(points.length<2)throw Error('Regresi membutuhkan sedikitnya dua titik.');const N=points.length,sx=points.reduce((a,p)=>a+p.x,0),sy=points.reduce((a,p)=>a+p.y,0),sxx=points.reduce((a,p)=>a+p.x*p.x,0),sxy=points.reduce((a,p)=>a+p.x*p.y,0),den=N*sxx-sx*sx;if(Math.abs(den)<1e-12)throw Error('Nilai x harus bervariasi untuk regresi linear.');const slope=(N*sxy-sx*sy)/den,intercept=(sy-slope*sx)/N,mean=sy/N,total=points.reduce((a,p)=>a+(p.y-mean)**2,0),residual=points.reduce((a,p)=>a+(p.y-(slope*p.x+intercept))**2,0);return {slope,intercept,r2:total<1e-12?1:1-residual/total}}
+
+export function simpson(fn,a,b,n=100){if(!Number.isInteger(n)||n<2||n%2!==0)throw Error('Simpson memerlukan jumlah partisi genap minimal 2.');const h=(b-a)/n;let sum=fn(a)+fn(b);for(let i=1;i<n;i++)sum+=(i%2?4:2)*fn(a+i*h);return sum*h/3}
